@@ -1,5 +1,67 @@
 # Changelog
 
+## Xcode 27.3 RC (27C47)
+
+**Added tools:** `GetCodeCoverage`, `LocalizationStatus`, `StringCatalogReadMetadata`, `StringCatalogWriteStrings`, `XcodeMessageSend`
+
+**Removed tools:** `XcodeGlob`, `XcodeGrep`, `XcodeLS`, `XcodeMV`, `XcodeMakeDir`, `XcodeRead`, `XcodeUpdate`, `XcodeWrite`
+
+**Renamed tools:** `StringCatalogContext` → `StringCatalogTranslationContext`, `StringCatalogEdit` → `StringCatalogWriteTranslation`
+
+**Changed tools:** `AddEntitlement`, `AddInfoPlist`, `BuildProject`, `DeviceInteractionInstallAndRun`, `DeviceInteractionStartSession`, `DeviceInteractionStartWorkspaceSession`, `DeviceInteractionSynthesize`, `DocumentationSearch`, `GetBuildLog`, `GetConsoleOutput`, `GetCrashIssueLogs`, `GetFieldPerformanceIssueLogs`, `GetFileCompilerFlags`, `GetTargetBuildSettings`, `GetTestList`, `GetTopCrashIssues`, `GetTopFieldPerformanceIssues`, `InvokeDebuggerCommand`, `LocalizationPlanner`, `RenderPreview`, `RunAllTests`, `RunCodeSnippet`, `RunProject`, `RunSomeTests`, `StopProject`, `StringCatalogRead`, `UpdateFileCompilerFlags`, `UpdateTargetBuildSetting`, `XcodeListRunDestinations`, `XcodeListSchemes`, `XcodeListTargets`, `XcodeListTestPlans`, `XcodeListWorkspaces`, `XcodeNewTarget`, `XcodeOpenWorkspace`, `XcodeRM`, `XcodeRefreshCodeIssuesInFile`, `XcodeSwitchRunDestination`, `XcodeSwitchScheme`, `XcodeSwitchTestPlan`
+
+The tool count goes from 54 to 51. Compared against 27.2 (27B52); the 27.3 betas were not tracked. The removed file tools have no replacement in the list; `XcodeRM` stays. Changed tools without their own section below change only through `workspaceIdentifier` and `_meta`.
+
+### `workspaceIdentifier` is now required
+
+Every tool that takes `workspaceIdentifier` now lists it in `required` (`XcodeCloseWorkspace` already did). From 27.0 through 27.2 it was optional, and omitting it targeted the current workspace. Breaking for clients that relied on that default if the schema is enforced.
+
+The description now reads *"Identifies the target project or workspace directly when it has been opened without Xcode UI (e.g. workspace1). Acquire these identifiers with XcodeOpenWorkspace or XcodeListWorkspaces."* and no longer mentions the absolute-path form quoted under 27.0 RC.
+
+### String Catalog tools
+
+- The two renamed tools change nothing else apart from the rewording of two `StringCatalogTranslationContext` output descriptions.
+- `StringCatalogRead` is retitled *"Read String Keys"* and reworked:
+  - **Input:** required `targetLocaleIdentifier` and optional `requestedState` replaced by optional `locale` and `query`. `query` takes a bucket label: `translation.new`, `translation.needs_review`, `translation.translated`, `translation.machine_translated`, `translation.do_not_translate`, `extraction.extracted`, `extraction.manual`, `extraction.stale`, `validation.has_issues`, `validation.no_issues`. The `translation.` and `validation.` buckets need a `locale`; omit `query` to list every key.
+  - **Output** (breaking): the four per-state counts, `nextStep`, `requestedState` and `totalForRequestedState` are removed, and `keys` becomes `stringKeys`. `stringKeys`, `filePath`, `total` and the existing `returnedCount` are required; `query` and `nextOffset` are optional. Keep paging while `nextOffset` is present.
+  - The description no longer requires the `xcode-integration:translation-coordinator` skill.
+- New `LocalizationStatus` returns counts only. Required `queryKind` (`translation`, `extraction` or `validation`); optional `filePath` for one catalog and `locale` for one language, otherwise the whole workspace and all locales. Its bucket labels are the ones `StringCatalogRead` takes as `query`.
+- New `StringCatalogReadMetadata`: state, symbol name, source value and validation issues for up to 50 keys per call. Not for translating; points to `StringCatalogTranslationContext` for that.
+- New `StringCatalogWriteStrings`: adds manual strings, changes metadata of existing strings, and removes strings, up to 50 keys per call across `strings` and `remove`. Never writes translations or variations; changing the source value of a translated string goes through `StringCatalogWriteTranslation`.
+
+### `LocalizationPlanner`
+
+- **Input:** required `targetLocaleIdentifier` (string) replaced by optional `targetLocaleIdentifiers` (array). Omit it or pass an empty array to build and sync all String Catalogs without adding a language.
+- **Output** (breaking): `nextStep` removed; new required `localizableFiles`, grouped by project (`projectPath`, relative to the workspace's parent directory, and `files` with `path` and `targets`). `changesMade` is now a summary of the languages added and files prepared.
+- The description now lists its steps: add the languages, build to extract strings, sync every String Catalog, and create catalogs for tables that lack one.
+
+### Device interaction: simulators only
+
+`DeviceInteractionStartSession`, `DeviceInteractionStartWorkspaceSession` and `DeviceInteractionSynthesize` no longer mention physical devices. `deviceIdentifier` drops ECID matching and now names a simulator. Both start-session tools drop the required output `deviceIsSimulator` (breaking for clients that read it). `DeviceInteractionSynthesize` lists a new use, *"Set hinge angle in degrees on foldable devices"*, in its description only.
+
+### New tool: `GetCodeCoverage`
+
+Reports code coverage from the most recent test result without running tests. Optional filters: `files` (path suffixes), `symbols` (substring match against fully qualified function names) and `target`. Returns `overallCoverage`, `summary`, `totalFiles`, `notFound`, `fullReportPath` and `resultBundlePath`.
+
+### New tool: `XcodeMessageSend`
+
+Sends a named message (a dot-path string) with an optional `params` object to Xcode and returns a JSON `response` or `error`. `message='messages.list'` lists the available messages, *"including Xcode actions routed through this interface."*
+
+### `GetTargetBuildSettings`
+
+- New optional input `buildSettingNames`: setting names or patterns to return, case-insensitive, `*` matching any sequence. Omitted returns all settings; an empty list returns none.
+- New required output `notFound`: requested names or patterns that matched nothing.
+
+### `RenderPreview`
+
+- `previewVariantOverrides` now accepts a list of variant names for multi-select groups (an empty list turns every variant off) and covers child groups, which can be overridden only while their parent variant is selected.
+- `supportedOverrides` gains `previewVariantGroups`, describing multi-select and child groups; `previewVariants` now includes child groups.
+- New optional output `producibleOutputsByMode`: for each display mode, the output fields it produces.
+
+### `anthropic/alwaysLoad` in `_meta` (9 tools)
+
+`BuildProject`, `DocumentationSearch`, `RenderPreview`, `RunAllTests`, `RunCodeSnippet`, `RunSomeTests`, `XcodeListWorkspaces`, `XcodeOpenWorkspace` and `XcodeRefreshCodeIssuesInFile` now carry `"_meta": {"anthropic/alwaysLoad": true}`. The key name suggests a hint for clients that defer loading tool definitions to load these up front.
+
 ## Xcode 27.2 (27B52)
 
 No changes to `tools/list` compared to RC (27B48).
